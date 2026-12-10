@@ -24,7 +24,10 @@
     shopsFilter: 'all',
     billRange: 'today',
     billDate: getLocalDateString(new Date()),
-    toastTimer: null
+    toastTimer: null,
+    tabHistory: [],
+    lastExitAttempt: 0,
+    allowExitNow: false
   };
 
   function $(id) {
@@ -82,7 +85,75 @@
     }, 2600);
   }
 
+  function ensureBackGuard() {
+    try {
+      if (!history.state || !history.state.posGuard) {
+        history.pushState({ posGuard: true }, '');
+      }
+    } catch (_) {}
+  }
+
+  function initBackNavigationGuard() {
+    try {
+      if (!history.state || (!history.state.posBase && !history.state.posGuard)) {
+        history.replaceState({ posBase: true }, '');
+        history.pushState({ posGuard: true }, '');
+      } else if (history.state && history.state.posBase) {
+        history.pushState({ posGuard: true }, '');
+      }
+    } catch (_) {}
+
+    window.addEventListener('pointerdown', () => {
+      try {
+        if (history.state && history.state.posGuard) {
+          history.replaceState({ posGuard: true }, '');
+        } else {
+          ensureBackGuard();
+        }
+      } catch (_) {}
+    }, { once: true, passive: true });
+
+    window.addEventListener('popstate', () => {
+      if (state.allowExitNow) {
+        state.allowExitNow = false;
+        return;
+      }
+
+      // 1. If a modal/bottom-sheet is open, close it instead of exiting
+      const backdrop = $('modal-backdrop');
+      if (backdrop && !backdrop.classList.contains('hidden')) {
+        closeModal();
+        state.lastExitAttempt = 0;
+        ensureBackGuard();
+        return;
+      }
+
+      // 2. If on Stock, Shops, Bills, or Data tab, go back to previous tab / Sell tab
+      if (state.activeTab !== 'sell') {
+        const prevTab = state.tabHistory.pop() || 'sell';
+        switchTab(prevTab, true);
+        state.lastExitAttempt = 0;
+        ensureBackGuard();
+        return;
+      }
+
+      // 3. On Sell tab: require double-back within 2.2s to exit the app
+      const now = Date.now();
+      if (now - state.lastExitAttempt < 2200) {
+        state.allowExitNow = true;
+        setTimeout(() => { state.allowExitNow = false; }, 500);
+        history.back();
+        return;
+      }
+
+      state.lastExitAttempt = now;
+      ensureBackGuard();
+      showToast('Press back again to exit');
+    });
+  }
+
   function openModal(title, html) {
+    ensureBackGuard();
     $('modal-title').textContent = title;
     $('modal-body').innerHTML = html;
     $('modal-backdrop').classList.remove('hidden');
@@ -153,7 +224,19 @@
     renderSettingsForm();
   }
 
-  function switchTab(tab) {
+  function switchTab(tab, fromBack) {
+    if (!fromBack && tab !== state.activeTab) {
+      if (tab === 'sell') {
+        state.tabHistory = [];
+      } else {
+        state.tabHistory = state.tabHistory.filter((t) => t !== state.activeTab && t !== tab);
+        state.tabHistory.push(state.activeTab);
+      }
+      ensureBackGuard();
+    } else if (tab === 'sell') {
+      state.tabHistory = [];
+    }
+    state.lastExitAttempt = 0;
     state.activeTab = tab;
     document.querySelectorAll('.tab-view').forEach((v) => {
       v.classList.toggle('active', v.id === 'view-' + tab);
@@ -1742,6 +1825,7 @@
     if ('serviceWorker' in navigator && (location.protocol === 'http:' || location.protocol === 'https:')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
+    initBackNavigationGuard();
     bindEvents();
     await POSDB.openDB();
     await POSDB.ensureSeeded();
