@@ -1,4 +1,4 @@
-const CACHE_NAME = 'skstores-pos-v11';
+const CACHE_NAME = 'skstores-pos-v12';
 const ASSETS = [
   './',
   './index.html',

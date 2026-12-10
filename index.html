@@ -157,6 +157,31 @@
       <!-- TAB 5: DATA & SETTINGS -->
       <section id="view-data" class="tab-view" aria-label="Data and Settings">
         <div class="settings-card">
+          <h2 class="card-heading">Cloud Backup &amp; Restore (Google Drive)</h2>
+          <p class="card-subtext">Automatically back up to your Google Drive when online and restore anytime if phone data clears.</p>
+          <form id="cloud-form" class="form-stack">
+            <label class="field">
+              <span>Google Apps Script Web App URL</span>
+              <input type="url" id="set-cloud-url" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Secret PIN</span>
+              <input type="password" id="set-cloud-pin" inputmode="numeric" placeholder="Enter your script PIN" autocomplete="off">
+            </label>
+            <label style="display:flex;align-items:center;gap:10px;font-size:13.5px;font-weight:600;cursor:pointer">
+              <input type="checkbox" id="set-cloud-auto" style="width:20px;height:20px;accent-color:var(--primary)">
+              <span>Auto-backup when online</span>
+            </label>
+            <div id="cloud-backup-status" class="text-muted" style="font-size:12px">Last cloud backup: Never</div>
+            <div class="btn-grid-2">
+              <button type="button" id="btn-cloud-backup" class="btn btn-primary">Backup to Cloud</button>
+              <button type="button" id="btn-cloud-restore" class="btn btn-outline">Restore from Cloud</button>
+            </div>
+            <button type="submit" class="btn btn-outline btn-full">Save Cloud Settings</button>
+          </form>
+        </div>
+
+        <div class="settings-card">
           <h2 class="card-heading">Full Backup &amp; Restore (JSON)</h2>
           <p class="card-subtext">100% offline data stored on this phone. Export a JSON backup anytime to save in Files/iCloud or move to another phone.</p>
           <div class="btn-grid-2">

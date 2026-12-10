@@ -12,7 +12,11 @@
     receiptFooter: 'Thank you for your business!',
     receiptWidth: '80mm',
     nextInvoiceSeq: 1,
-    nextPaymentSeq: 1
+    nextPaymentSeq: 1,
+    cloudBackupUrl: '',
+    cloudBackupPin: '',
+    autoCloudBackup: true,
+    lastCloudBackupAt: 0
   };
 
   let dbInstance = null;

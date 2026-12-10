@@ -27,7 +27,10 @@
     toastTimer: null,
     tabHistory: [],
     lastExitAttempt: 0,
-    allowExitNow: false
+    allowExitNow: false,
+    needsGuardPush: true,
+    cloudBackupTimer: null,
+    cloudSyncInFlight: false
   };
 
   function $(id) {
@@ -85,39 +88,43 @@
     }, 2600);
   }
 
+  function pushUserHistoryState(tag) {
+    try {
+      const hash = tag ? '#' + tag : '#pos';
+      history.pushState({ posGuard: true, tag: tag || 'pos', ts: Date.now() }, '', hash);
+      state.needsGuardPush = false;
+    } catch (_) {}
+  }
+
   function ensureBackGuard() {
     try {
       if (!history.state || !history.state.posGuard) {
-        history.pushState({ posGuard: true }, '');
+        history.pushState({ posGuard: true, ts: Date.now() }, '', '#pos');
+        state.needsGuardPush = false;
       }
     } catch (_) {}
   }
 
   function initBackNavigationGuard() {
     try {
-      if (!history.state || (!history.state.posBase && !history.state.posGuard)) {
-        history.replaceState({ posBase: true }, '');
-        history.pushState({ posGuard: true }, '');
-      } else if (history.state && history.state.posBase) {
-        history.pushState({ posGuard: true }, '');
-      }
+      history.replaceState({ posBase: true }, '', '#sell');
     } catch (_) {}
 
-    window.addEventListener('pointerdown', () => {
-      try {
-        if (history.state && history.state.posGuard) {
-          history.replaceState({ posGuard: true }, '');
-        } else {
-          ensureBackGuard();
-        }
-      } catch (_) {}
-    }, { once: true, passive: true });
+    const armOnGesture = () => {
+      if (state.needsGuardPush) {
+        pushUserHistoryState(state.activeTab || 'pos');
+      }
+    };
+    window.addEventListener('pointerdown', armOnGesture, { passive: true });
+    window.addEventListener('keydown', armOnGesture, { passive: true });
 
     window.addEventListener('popstate', () => {
       if (state.allowExitNow) {
         state.allowExitNow = false;
         return;
       }
+
+      state.needsGuardPush = true;
 
       // 1. If a modal/bottom-sheet is open, close it instead of exiting
       const backdrop = $('modal-backdrop');
@@ -153,7 +160,7 @@
   }
 
   function openModal(title, html) {
-    ensureBackGuard();
+    pushUserHistoryState('modal');
     $('modal-title').textContent = title;
     $('modal-body').innerHTML = html;
     $('modal-backdrop').classList.remove('hidden');
@@ -232,7 +239,7 @@
         state.tabHistory = state.tabHistory.filter((t) => t !== state.activeTab && t !== tab);
         state.tabHistory.push(state.activeTab);
       }
-      ensureBackGuard();
+      pushUserHistoryState(tab);
     } else if (tab === 'sell') {
       state.tabHistory = [];
     }
@@ -697,6 +704,7 @@
           });
           state.cart = {};
           await refreshData();
+          scheduleAutoCloudBackup();
           showToast(`Saved ${sale.receiptNo}`);
           openReceiptModal('sale', sale.id);
         } catch (err) {
@@ -832,6 +840,7 @@
       try {
         await POSDB.addBrand(val);
         await refreshData();
+        scheduleAutoCloudBackup();
         showToast(`Brand "${val}" added`);
         openBrandsModal();
       } catch (err) {
@@ -850,6 +859,7 @@
       if (!confirm(msg)) return;
       await POSDB.removeBrand(brandName);
       await refreshData();
+      scheduleAutoCloudBackup();
       showToast(`Brand "${brandName}" removed`);
       openBrandsModal();
     });
@@ -955,6 +965,7 @@
       });
       closeModal();
       await refreshData();
+      scheduleAutoCloudBackup();
       showToast(prod ? 'Item updated' : 'Item added');
     });
 
@@ -1010,6 +1021,7 @@
       await POSDB.adjustStock(prod.id, $('restock-val').value, mode);
       closeModal();
       await refreshData();
+      scheduleAutoCloudBackup();
       showToast('Stock updated');
     });
   }
@@ -1102,6 +1114,7 @@
       });
       closeModal();
       await refreshData();
+      scheduleAutoCloudBackup();
       showToast(shop ? 'Shop updated' : 'Shop added');
       if (typeof onSaved === 'function') onSaved(saved);
     });
@@ -1243,6 +1256,7 @@
           note: $('col-note').value
         });
         await refreshData();
+        scheduleAutoCloudBackup();
         showToast(`Payment ${payment.receiptNo} saved`);
         openReceiptModal('payment', payment.id);
       } catch (err) {
@@ -1498,6 +1512,7 @@
         if (!confirm(`Void bill ${record.receiptNo}? Stock quantities and shop due will be restored.`)) return;
         await POSDB.voidSale(record.id);
         await refreshData();
+        scheduleAutoCloudBackup();
         showToast(`${record.receiptNo} voided`);
         openReceiptModal('sale', record.id);
       });
@@ -1505,6 +1520,19 @@
   }
 
   /* ===================== TAB 5: DATA & SETTINGS ===================== */
+  function renderCloudStatus() {
+    const s = state.settings;
+    const el = $('cloud-backup-status');
+    if (!el) return;
+    if (!s.cloudBackupUrl) {
+      el.textContent = 'Not connected yet — paste your Google Apps Script URL & PIN above.';
+    } else if (s.lastCloudBackupAt) {
+      el.textContent = 'Last cloud backup: ' + formatDateTime(s.lastCloudBackupAt);
+    } else {
+      el.textContent = 'Connected — ready to backup.';
+    }
+  }
+
   function renderSettingsForm() {
     const s = state.settings;
     $('set-business-name').value = s.businessName || '';
@@ -1512,6 +1540,134 @@
     $('set-business-address').value = s.businessAddress || '';
     $('set-receipt-width').value = s.receiptWidth || '80mm';
     $('set-receipt-footer').value = s.receiptFooter || '';
+
+    $('set-cloud-url').value = s.cloudBackupUrl || '';
+    $('set-cloud-pin').value = s.cloudBackupPin || '';
+    $('set-cloud-auto').checked = s.autoCloudBackup !== false;
+    renderCloudStatus();
+  }
+
+  async function saveCloudInputsToSettings() {
+    const url = $('set-cloud-url').value.trim();
+    const pin = $('set-cloud-pin').value.trim();
+    const auto = $('set-cloud-auto').checked;
+    state.settings = await POSDB.saveSettings({
+      cloudBackupUrl: url,
+      cloudBackupPin: pin,
+      autoCloudBackup: auto
+    });
+    return state.settings;
+  }
+
+  async function backupToCloud(silent) {
+    if (state.cloudSyncInFlight) return false;
+    const s = state.settings;
+    const url = (s.cloudBackupUrl || '').trim();
+    const pin = (s.cloudBackupPin || '').trim();
+    if (!url || !pin) {
+      if (!silent) showToast('Enter Web App URL and Secret PIN first');
+      return false;
+    }
+    if (!navigator.onLine) {
+      try { localStorage.setItem('sk_pending_cloud_backup', '1'); } catch (_) {}
+      if (!silent) showToast('You are offline — will sync when online');
+      return false;
+    }
+
+    state.cloudSyncInFlight = true;
+    const btn = $('btn-cloud-backup');
+    if (!silent && btn) {
+      btn.disabled = true;
+      btn.textContent = 'Backing up...';
+    }
+    try {
+      const backup = await POSDB.exportFullJSON();
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ pin, backup })
+      });
+      const result = await resp.json();
+      if (!result || !result.ok) {
+        throw new Error((result && result.error) || 'Cloud backup failed');
+      }
+      const now = Date.now();
+      state.settings = await POSDB.saveSettings({ lastCloudBackupAt: now });
+      try { localStorage.removeItem('sk_pending_cloud_backup'); } catch (_) {}
+      renderCloudStatus();
+      if (!silent) showToast('Backed up to Google Drive');
+      return true;
+    } catch (err) {
+      if (!silent) showToast(err.message || 'Cloud backup failed');
+      return false;
+    } finally {
+      state.cloudSyncInFlight = false;
+      if (!silent && btn) {
+        btn.disabled = false;
+        btn.textContent = 'Backup to Cloud';
+      }
+    }
+  }
+
+  async function restoreFromCloud() {
+    const s = await saveCloudInputsToSettings();
+    const url = (s.cloudBackupUrl || '').trim();
+    const pin = (s.cloudBackupPin || '').trim();
+    if (!url || !pin) {
+      showToast('Enter Web App URL and Secret PIN first');
+      return;
+    }
+    if (!navigator.onLine) {
+      showToast('Internet connection required to restore');
+      return;
+    }
+    if (!confirm('Restore all items, shops, bills & dues from Google Drive? Current device data will be replaced.')) {
+      return;
+    }
+
+    const btn = $('btn-cloud-restore');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Restoring...';
+    }
+    try {
+      const sep = url.includes('?') ? '&' : '?';
+      const resp = await fetch(url + sep + 'pin=' + encodeURIComponent(pin));
+      const result = await resp.json();
+      if (!result || !result.ok || !result.backup) {
+        throw new Error((result && result.error) || 'No backup found or invalid PIN');
+      }
+      await POSDB.importFullJSON(result.backup);
+      // Keep current cloud connection settings after restoring
+      await POSDB.saveSettings({
+        cloudBackupUrl: url,
+        cloudBackupPin: pin,
+        autoCloudBackup: s.autoCloudBackup
+      });
+      state.cart = {};
+      await refreshData();
+      showToast('Restored from Google Drive!');
+    } catch (err) {
+      showToast(err.message || 'Restore failed');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Restore from Cloud';
+      }
+    }
+  }
+
+  function scheduleAutoCloudBackup() {
+    const s = state.settings;
+    if (!s.autoCloudBackup || !s.cloudBackupUrl || !s.cloudBackupPin) return;
+    if (!navigator.onLine) {
+      try { localStorage.setItem('sk_pending_cloud_backup', '1'); } catch (_) {}
+      return;
+    }
+    if (state.cloudBackupTimer) clearTimeout(state.cloudBackupTimer);
+    state.cloudBackupTimer = setTimeout(() => {
+      backupToCloud(true);
+    }, 2500);
   }
 
   /* ===================== EVENT BINDING ===================== */
@@ -1798,6 +1954,28 @@
       showToast('Sales CSV exported');
     });
 
+    $('cloud-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      await saveCloudInputsToSettings();
+      renderCloudStatus();
+      showToast('Cloud backup settings saved');
+    });
+
+    $('btn-cloud-backup').addEventListener('click', async () => {
+      await saveCloudInputsToSettings();
+      await backupToCloud(false);
+    });
+
+    $('btn-cloud-restore').addEventListener('click', restoreFromCloud);
+
+    window.addEventListener('online', () => {
+      try {
+        if (localStorage.getItem('sk_pending_cloud_backup') === '1') {
+          backupToCloud(true);
+        }
+      } catch (_) {}
+    });
+
     $('settings-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       await POSDB.saveSettings({
@@ -1808,6 +1986,7 @@
         receiptFooter: $('set-receipt-footer').value.trim()
       });
       await refreshData();
+      scheduleAutoCloudBackup();
       showToast('Business settings saved');
     });
 
@@ -1830,6 +2009,11 @@
     await POSDB.openDB();
     await POSDB.ensureSeeded();
     await refreshData();
+    try {
+      if (navigator.onLine && localStorage.getItem('sk_pending_cloud_backup') === '1') {
+        backupToCloud(true);
+      }
+    } catch (_) {}
   }
 
   document.addEventListener('DOMContentLoaded', init);
