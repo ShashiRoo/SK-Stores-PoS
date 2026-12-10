@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=5.0">
+  <meta name="theme-color" content="#1D4ED8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="SK Stores">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>SK Stores — Mobile Delivery PoS &amp; Inventory</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app-shell">
+    <header class="app-header">
+      <div class="header-main">
+        <div class="brand-wrap">
+          <div class="header-brand-row">
+            <div class="header-logo-badge">
+              <img src="./logo-mark.png" alt="SK Logo" class="header-logo-img">
+            </div>
+            <div class="header-title-stack">
+              <h1 id="header-title" class="header-title">SK STORES</h1>
+              <span class="brand-underline" aria-hidden="true"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="main-content">
+      <!-- TAB 1: SELL -->
+      <section id="view-sell" class="tab-view active" aria-label="Sell">
+        <div class="sell-top-controls">
+          <button type="button" id="btn-pick-shop" class="shop-selector-pill">
+            <div class="shop-pill-left">
+              <span class="shop-pill-label">Delivering To</span>
+              <span id="selected-shop-name" class="shop-pill-value">Walk-in / Cash Sale</span>
+            </div>
+            <div class="shop-pill-right">
+              <span id="selected-shop-due" class="badge badge-neutral hidden"></span>
+              <span class="chevron" aria-hidden="true">&#9662;</span>
+            </div>
+          </button>
+
+          <div class="search-row">
+            <div class="search-box">
+              <span class="search-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+              <input type="search" id="sell-search" placeholder="Search items..." autocomplete="off">
+              <button type="button" id="sell-search-clear" class="clear-input-btn hidden" aria-label="Clear search">&times;</button>
+            </div>
+            <select id="sell-brand-filter" class="brand-filter-select" aria-label="Filter by brand">
+              <option value="">All Brands</option>
+            </select>
+          </div>
+          <div id="sell-category-pills" class="pill-scroll-row" role="group" aria-label="Filter by category"></div>
+        </div>
+
+        <div id="sell-product-list" class="product-list"></div>
+      </section>
+
+      <!-- TAB 2: STOCK -->
+      <section id="view-stock" class="tab-view" aria-label="Inventory">
+        <div class="summary-strip">
+          <button type="button" class="kpi-chip active" data-stock-filter="all">
+            <span class="kpi-chip-label">Total Items</span>
+            <strong id="kpi-total-items" class="kpi-chip-val">0</strong>
+          </button>
+          <button type="button" class="kpi-chip" data-stock-filter="low">
+            <span class="kpi-chip-label">Low Stock</span>
+            <strong id="kpi-low-stock" class="kpi-chip-val text-warning">0</strong>
+          </button>
+          <button type="button" class="kpi-chip" data-stock-filter="out">
+            <span class="kpi-chip-label">Out of Stock</span>
+            <strong id="kpi-out-stock" class="kpi-chip-val text-danger">0</strong>
+          </button>
+        </div>
+
+        <div class="toolbar-row">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+            <input type="search" id="stock-search" placeholder="Search stock..." autocomplete="off">
+            <button type="button" id="stock-search-clear" class="clear-input-btn hidden" aria-label="Clear search">&times;</button>
+          </div>
+          <button type="button" id="btn-manage-brands" class="btn btn-outline btn-compact">Brands</button>
+          <button type="button" id="btn-add-product" class="btn btn-primary btn-compact">+ Add Item</button>
+        </div>
+
+        <div class="stock-filter-row">
+          <select id="stock-brand-filter" class="brand-filter-select compact" aria-label="Filter stock by brand">
+            <option value="">All Brands</option>
+          </select>
+          <div id="stock-category-pills" class="pill-scroll-row" role="group" aria-label="Filter stock by category"></div>
+        </div>
+
+        <div id="stock-list" class="card-stack"></div>
+      </section>
+
+      <!-- TAB 3: SHOPS -->
+      <section id="view-shops" class="tab-view" aria-label="Shops and Dues">
+        <div class="receivable-card">
+          <div>
+            <span class="receivable-label">Total Credit Receivable (All Shops)</span>
+            <div id="total-receivable" class="receivable-amount">Rs. 0.00</div>
+          </div>
+          <button type="button" id="btn-add-shop" class="btn btn-primary btn-compact">+ Add Shop</button>
+        </div>
+
+        <div class="toolbar-row">
+          <div class="search-box">
+            <span class="search-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
+            <input type="search" id="shops-search" placeholder="Search shop or area..." autocomplete="off">
+            <button type="button" id="shops-search-clear" class="clear-input-btn hidden" aria-label="Clear search">&times;</button>
+          </div>
+          <div class="segmented-control" role="group" aria-label="Filter shops">
+            <button type="button" class="seg-btn active" data-shop-filter="all">All</button>
+            <button type="button" class="seg-btn" data-shop-filter="due">Has Due</button>
+          </div>
+        </div>
+
+        <div id="shops-list" class="card-stack"></div>
+      </section>
+
+      <!-- TAB 4: BILLS -->
+      <section id="view-bills" class="tab-view" aria-label="Bills and Daily Summary">
+        <div class="bills-filter-row">
+          <div class="segmented-control" role="group" aria-label="Date range">
+            <button type="button" class="seg-btn active" data-bill-range="today">Today</button>
+            <button type="button" class="seg-btn" data-bill-range="all">All</button>
+            <button type="button" class="seg-btn" data-bill-range="date">Date</button>
+          </div>
+          <input type="date" id="bills-date-input" class="date-input hidden" aria-label="Filter by date">
+        </div>
+
+        <div class="kpi-grid-3">
+          <div class="stat-box">
+            <span class="stat-label">Total Sales</span>
+            <strong id="bills-kpi-sales" class="stat-value">Rs. 0.00</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Collected</span>
+            <strong id="bills-kpi-collected" class="stat-value text-success">Rs. 0.00</strong>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">New Credit</span>
+            <strong id="bills-kpi-due" class="stat-value text-danger">Rs. 0.00</strong>
+          </div>
+        </div>
+
+        <div id="bills-list" class="card-stack"></div>
+      </section>
+
+      <!-- TAB 5: DATA & SETTINGS -->
+      <section id="view-data" class="tab-view" aria-label="Data and Settings">
+        <div class="settings-card">
+          <h2 class="card-heading">Full Backup &amp; Restore (JSON)</h2>
+          <p class="card-subtext">100% offline data stored on this phone. Export a JSON backup anytime to save in Files/iCloud or move to another phone.</p>
+          <div class="btn-grid-2">
+            <button type="button" id="btn-export-json" class="btn btn-primary">Export Backup (.json)</button>
+            <label class="btn btn-outline file-btn">
+              Import Backup (.json)
+              <input type="file" id="input-import-json" accept=".json,application/json" hidden>
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h2 class="card-heading">CSV Import &amp; Export</h2>
+          <p class="card-subtext">Edit your product list or view sales reports in Excel, Google Sheets, or Apple Numbers.</p>
+
+          <div class="csv-group">
+            <div class="csv-group-title">Products / Inventory</div>
+            <div class="btn-grid-2">
+              <button type="button" id="btn-export-products-csv" class="btn btn-outline">Export Products CSV</button>
+              <label class="btn btn-outline file-btn">
+                Import Products CSV
+                <input type="file" id="input-import-products-csv" accept=".csv,text/csv" hidden>
+              </label>
+            </div>
+            <button type="button" id="btn-sample-products-csv" class="link-btn mt-xs">Download Sample Products CSV</button>
+          </div>
+
+          <div class="csv-group">
+            <div class="csv-group-title">Shops &amp; Credit Dues</div>
+            <div class="btn-grid-2">
+              <button type="button" id="btn-export-shops-csv" class="btn btn-outline">Export Shops CSV</button>
+              <label class="btn btn-outline file-btn">
+                Import Shops CSV
+                <input type="file" id="input-import-shops-csv" accept=".csv,text/csv" hidden>
+              </label>
+            </div>
+            <button type="button" id="btn-sample-shops-csv" class="link-btn mt-xs">Download Sample Shops CSV</button>
+          </div>
+
+          <div class="csv-group">
+            <div class="csv-group-title">Sales &amp; Receipts</div>
+            <button type="button" id="btn-export-sales-csv" class="btn btn-outline btn-full">Export All Sales CSV</button>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <h2 class="card-heading">Business &amp; Receipt Details</h2>
+          <div class="settings-logo-preview">
+            <div class="settings-logo-box">
+              <img src="./logo.png" alt="SK Stores Logo">
+            </div>
+            <div>
+              <div style="font-size:13.5px;font-weight:700">Receipt &amp; App Brand Logo</div>
+              <div class="text-muted" style="font-size:12px">Shown on app header, home icon &amp; printed receipts</div>
+            </div>
+          </div>
+          <form id="settings-form" class="form-stack">
+            <label class="field">
+              <span>Business Name</span>
+              <input type="text" id="set-business-name" placeholder="e.g. SK Stores">
+            </label>
+            <label class="field">
+              <span>Phone Number</span>
+              <input type="tel" id="set-business-phone" placeholder="e.g. 0723201860">
+            </label>
+            <label class="field">
+              <span>Address / Route Info</span>
+              <input type="text" id="set-business-address" placeholder="e.g. Main Street / Delivery Route">
+            </label>
+            <label class="field">
+              <span>Receipt Print Width</span>
+              <select id="set-receipt-width">
+                <option value="58mm">58mm Thermal</option>
+                <option value="80mm">80mm Thermal</option>
+                <option value="auto">Standard / A4 PDF</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Receipt Footer Note</span>
+              <input type="text" id="set-receipt-footer" placeholder="Thank you for your business!">
+            </label>
+            <button type="submit" class="btn btn-primary btn-full">Save Business Details</button>
+          </form>
+        </div>
+
+        <div class="settings-card danger-zone">
+          <h2 class="card-heading">Reset Data</h2>
+          <p class="card-subtext">Permanently delete all items, brands, shops, and bills from this device. Export a JSON backup first if needed.</p>
+          <button type="button" id="btn-wipe-all" class="btn btn-danger-outline btn-full">Wipe All Data</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- FLOATING CART BAR (VISIBLE ON SELL TAB WHEN CART HAS ITEMS) -->
+    <div id="floating-cart-bar" class="floating-cart-bar hidden">
+      <div class="cart-bar-info">
+        <span id="cart-bar-count" class="cart-bar-count">0 items</span>
+        <strong id="cart-bar-total" class="cart-bar-total">Rs. 0.00</strong>
+      </div>
+      <div class="cart-bar-actions">
+        <button type="button" id="btn-clear-cart" class="btn-clear-cart" aria-label="Clear cart">Clear</button>
+        <button type="button" id="btn-open-checkout" class="btn btn-primary">Checkout &rarr;</button>
+      </div>
+    </div>
+
+    <!-- FIXED 5-TAB BOTTOM NAVIGATION -->
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button type="button" class="nav-btn active" data-tab="sell">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        <span>Sell</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="stock">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        <span>Stock</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="shops">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        <span>Shops</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="bills">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>Bills</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="data">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        <span>Data</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL / BOTTOM SHEET HOST -->
+  <div id="modal-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div id="modal-sheet" class="modal-sheet">
+      <div class="modal-handle" aria-hidden="true"></div>
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title">Modal</h2>
+        <button type="button" id="modal-close-btn" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- DEDICATED PRINT RECEIPT CONTAINER -->
+  <div id="print-receipt" aria-hidden="true"></div>
+
+  <script src="./db.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
