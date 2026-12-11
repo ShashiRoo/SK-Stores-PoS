@@ -411,6 +411,7 @@
 
       return `
         <div class="sell-item-card ${qty > 0 ? 'in-cart' : ''} ${out ? 'out-of-stock' : ''}">
+          ${p.image ? `<button type="button" class="item-thumb-btn" data-zoom-img="${esc(p.id)}" aria-label="Zoom ${esc(p.name)}"><img src="${p.image}" alt="${esc(p.name)}"></button>` : ''}
           <div class="sell-item-info" data-sell-tap="${esc(p.id)}">
             ${renderItemTags(p)}
             <div class="item-name">${esc(p.name)}</div>
@@ -780,12 +781,15 @@
       return `
         <div class="entity-card">
           <div class="entity-top">
-            <div>
-              ${renderItemTags(p)}
-              <h3 class="entity-title">${esc(p.name)}</h3>
-              <div class="entity-sub">
-                <strong class="price-text">${formatRs(p.price)}</strong> / ${esc(p.unit)}
-                ${p.sku ? ` &bull; SKU: ${esc(p.sku)}` : ''}
+            <div class="stock-info-row">
+              ${p.image ? `<button type="button" class="item-thumb-btn" data-zoom-img="${esc(p.id)}" aria-label="Zoom ${esc(p.name)}"><img src="${p.image}" alt="${esc(p.name)}"></button>` : ''}
+              <div style="min-width:0">
+                ${renderItemTags(p)}
+                <h3 class="entity-title">${esc(p.name)}</h3>
+                <div class="entity-sub">
+                  <strong class="price-text">${formatRs(p.price)}</strong> / ${esc(p.unit)}
+                  ${p.sku ? ` &bull; SKU: ${esc(p.sku)}` : ''}
+                </div>
               </div>
             </div>
             <span class="badge ${badgeClass}">${formatQty(p.stock)} ${esc(p.unit)} (${statusText})</span>
@@ -865,15 +869,85 @@
     });
   }
 
+  function compressImageFile(file, maxSize = 480, quality = 0.82) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          URL.revokeObjectURL(url);
+          resolve(dataUrl);
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Could not read selected image.'));
+      };
+      img.src = url;
+    });
+  }
+
+  function openImageZoomModal(productId) {
+    const prod = state.products.find((p) => p.id === productId);
+    if (!prod || !prod.image) return;
+    openModal(prod.name, `
+      <div class="form-stack">
+        <div class="zoom-image-wrap">
+          <img src="${prod.image}" alt="${esc(prod.name)}">
+        </div>
+        <div class="summary-box">
+          <div class="summary-line">
+            <span>${esc([prod.brand, prod.category].filter(Boolean).join(' • ') || 'Item')}</span>
+            <strong>${formatRs(prod.price)} / ${esc(prod.unit)}</strong>
+          </div>
+          <div class="summary-line">
+            <span>Stock Available</span>
+            <strong>${formatQty(prod.stock)} ${esc(prod.unit)}</strong>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
   function openProductFormModal(productId) {
     const prod = productId ? state.products.find((p) => p.id === productId) : null;
     const categories = getUniqueCategories();
     const brandSet = new Set(state.brands);
     if (prod && prod.brand && prod.brand.trim()) brandSet.add(prod.brand.trim());
     const brands = Array.from(brandSet).sort((a, b) => a.localeCompare(b));
+    let currentImage = prod && prod.image ? prod.image : '';
 
     openModal(prod ? 'Edit Item' : 'Add New Item', `
       <form id="product-form" class="form-stack">
+        <div class="prd-photo-row">
+          <div id="prd-image-preview" class="prd-photo-preview">
+            ${currentImage ? `<img src="${currentImage}" alt="Item photo">` : 'No Photo'}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;flex:1">
+            <span style="font-size:13px;font-weight:600">Item Photo (optional)</span>
+            <div class="action-group">
+              <label class="btn btn-outline btn-sm file-btn">
+                Choose / Take Photo
+                <input type="file" id="prd-image-input" accept="image/*" hidden>
+              </label>
+              <button type="button" id="btn-remove-image" class="btn btn-danger-outline btn-sm ${currentImage ? '' : 'hidden'}">Remove</button>
+            </div>
+          </div>
+        </div>
         <label class="field">
           <span>Item Name *</span>
           <input type="text" id="prd-name" required value="${esc(prod ? prod.name : '')}" placeholder="e.g. Cream Cracker 190g">
@@ -950,6 +1024,25 @@
       }
     });
 
+    $('prd-image-input').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        currentImage = await compressImageFile(file);
+        $('prd-image-preview').innerHTML = `<img src="${currentImage}" alt="Item photo">`;
+        $('btn-remove-image').classList.remove('hidden');
+      } catch (err) {
+        showToast(err.message || 'Could not load photo');
+      }
+    });
+
+    $('btn-remove-image').addEventListener('click', () => {
+      currentImage = '';
+      $('prd-image-preview').textContent = 'No Photo';
+      $('btn-remove-image').classList.add('hidden');
+    });
+
     $('product-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       await POSDB.saveProduct({
@@ -961,7 +1054,8 @@
         unit: $('prd-unit').value,
         stock: $('prd-stock').value,
         lowStock: $('prd-low').value,
-        sku: $('prd-sku').value
+        sku: $('prd-sku').value,
+        image: currentImage
       });
       closeModal();
       await refreshData();
@@ -1709,12 +1803,15 @@
     });
 
     $('sell-product-list').addEventListener('click', (e) => {
+      const zoom = e.target.closest('[data-zoom-img]');
       const inc = e.target.closest('[data-qty-inc]');
       const dec = e.target.closest('[data-qty-dec]');
       const edit = e.target.closest('[data-qty-edit]');
       const tap = e.target.closest('[data-sell-tap]');
 
-      if (inc) {
+      if (zoom) {
+        openImageZoomModal(zoom.dataset.zoomImg);
+      } else if (inc) {
         const id = inc.dataset.qtyInc;
         setCartQty(id, (state.cart[id] || 0) + 1);
       } else if (dec) {
@@ -1779,9 +1876,11 @@
 
     $('btn-add-product').addEventListener('click', () => openProductFormModal(null));
     $('stock-list').addEventListener('click', (e) => {
+      const zoom = e.target.closest('[data-zoom-img]');
       const restockBtn = e.target.closest('[data-restock-id]');
       const editBtn = e.target.closest('[data-edit-product-id]');
-      if (restockBtn) openRestockModal(restockBtn.dataset.restockId);
+      if (zoom) openImageZoomModal(zoom.dataset.zoomImg);
+      else if (restockBtn) openRestockModal(restockBtn.dataset.restockId);
       else if (editBtn) openProductFormModal(editBtn.dataset.editProductId);
     });
 

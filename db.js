@@ -213,6 +213,7 @@
       price: roundMoney(Math.max(0, Number(input.price) || 0)),
       stock: roundQty(Math.max(0, Number(input.stock) || 0)),
       lowStock: roundQty(Math.max(0, Number(input.lowStock) || 0)),
+      image: String(input.image || '').trim(),
       updatedAt: now
     };
     await putItem('products', product);
